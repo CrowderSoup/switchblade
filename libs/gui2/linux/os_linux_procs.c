@@ -4,6 +4,7 @@
 #include "os_linux_internal.h"
 
 #define OS_LIN_MAX_RUNNING_PROCS 512u
+#define OS_LIN_COMM_MAX 15u // TASK_COMM_LEN - 1
 
 static const char *path_base(const char *p) {
     const char *sl = strrchr(p, '/');
@@ -251,6 +252,30 @@ static void read_proc_comm(const char *proc_root, uint64_t pid, char *out, size_
     fclose(cf);
 }
 
+// Linux cuts /proc/<pid>/comm to 15 bytes, so "omarchy-launch-webapp" and "omarchy-launch-shell" read
+// the same. Restore the full name from argv: the program, or the script its interpreter is running.
+static void read_proc_full_comm(const char *proc_root, uint64_t pid, char *comm, size_t comm_sz) {
+    if (strlen(comm) != OS_LIN_COMM_MAX) return;
+    char path[1024], buf[2048];
+    int n = snprintf(path, sizeof(path), "%s/%llu/cmdline", proc_root, (unsigned long long)pid);
+    if (n <= 0 || (size_t)n >= sizeof(path)) return;
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    ssize_t nr = read(fd, buf, sizeof(buf) - 1u);
+    close(fd);
+    if (nr <= 0) return;
+    buf[nr] = 0;
+    size_t off = 0;
+    for (int i = 0; i < 8 && off < (size_t)nr; i++) {
+        const char *base = path_base(buf + off);
+        if (strncmp(base, comm, OS_LIN_COMM_MAX) == 0 && strlen(base) < comm_sz) {
+            snprintf(comm, comm_sz, "%s", base);
+            return;
+        }
+        off += strlen(buf + off) + 1u;
+    }
+}
+
 static void read_proc_sandbox_cgroup(const char *proc_root, uint64_t pid, OsLinProcName *cur) {
     char path[1024], line[512];
     int n = snprintf(path, sizeof(path), "%s/%llu/cgroup", proc_root, (unsigned long long)pid);
@@ -355,6 +380,7 @@ static void read_proc_identity(const char *proc_root, uint64_t pid, OsLinProcNam
         }
     }
     read_proc_comm(proc_root, pid, cur->comm, sizeof(cur->comm));
+    read_proc_full_comm(proc_root, pid, cur->comm, sizeof(cur->comm));
     read_proc_sandbox_cgroup(proc_root, pid, cur);
     if (!cur->flatpak_id[0] && (!exe[0] || strncmp(exe, "/app/", 5) == 0 || strcmp(cur->exe_base, "bwrap") == 0)) {
         read_proc_flatpak_info(proc_root, pid, cur->flatpak_id, sizeof(cur->flatpak_id));
@@ -370,8 +396,8 @@ static bool proc_matches_name(const OsLinProcName *p, const char *name, bool ign
     if (p->exe_base[0] && (ignore_case ? strcasecmp(p->exe_base, name) == 0 : strcmp(p->exe_base, name) == 0)) {
         return true;
     }
-    // Linux truncates /proc/<pid>/comm at 15 bytes (TASK_COMM_LEN - 1).
-    if (p->comm[0] && (ignore_case ? strncasecmp(p->comm, name, 15) == 0 : strncmp(p->comm, name, 15) == 0)) {
+    // Whole names only: Quit signals what matches, and a shared 15-byte prefix can be another program.
+    if (p->comm[0] && (ignore_case ? strcasecmp(p->comm, name) == 0 : strcmp(p->comm, name) == 0)) {
         return true;
     }
     return false;

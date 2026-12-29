@@ -339,8 +339,16 @@ static void test_running_apps_detection(void) {
     make_fake_proc(proc_root, "999", "/usr/bin/selfapp", "selfapp\n");
     // Updated-while-running binary with " (deleted)" suffix.
     make_fake_proc(proc_root, "101", "/usr/bin/kitty (deleted)", "kitty\n");
-    // Long binary matched via 15-byte truncated comm.
+    // Long name restored from cmdline, because comm is cut to 15 bytes.
     make_fake_proc(proc_root, "102", NULL, "very-long-app-n\n");
+    static const char long_cmd[] = "/usr/bin/very-long-app-name\0--flag\0";
+    snprintf(p, sizeof(p), "%s/102/cmdline", proc_root); write_bytes(p, long_cmd, sizeof(long_cmd) - 1u);
+    // Two scripts whose comm is the same 15 bytes: only the one that runs may match.
+    make_fake_proc(proc_root, "107", "/usr/bin/bash", "omarchy-launch-\n");
+    static const char script_cmd[] = "/bin/bash\0/usr/bin/omarchy-launch-shell\0";
+    snprintf(p, sizeof(p), "%s/107/cmdline", proc_root); write_bytes(p, script_cmd, sizeof(script_cmd) - 1u);
+    // A cut-off comm that cmdline can't confirm must not match.
+    make_fake_proc(proc_root, "108", NULL, "unconfirmed-lon\n");
     // Wrapper-launched app matched via StartupWMClass (case-insensitive).
     make_fake_proc(proc_root, "103", "/opt/foo/myeditor", "myeditor\n");
     // Generic shell running; must not match a bash-only .desktop entry.
@@ -354,6 +362,12 @@ static void test_running_apps_detection(void) {
     write_file(p, "[Desktop Entry]\nType=Application\nName=Kitty\nExec=env FOO=1 /usr/bin/kitty\n");
     snprintf(p, sizeof(p), "%s/long.desktop", sys_apps);
     write_file(p, "[Desktop Entry]\nType=Application\nName=Long\nExec=/usr/bin/very-long-app-name\n");
+    snprintf(p, sizeof(p), "%s/deskshell.desktop", sys_apps);
+    write_file(p, "[Desktop Entry]\nType=Application\nName=Shell\nExec=omarchy-launch-shell\n");
+    snprintf(p, sizeof(p), "%s/webapp.desktop", sys_apps);
+    write_file(p, "[Desktop Entry]\nType=Application\nName=Maps\nExec=omarchy-launch-webapp https://example.com\n");
+    snprintf(p, sizeof(p), "%s/unconfirmed.desktop", sys_apps);
+    write_file(p, "[Desktop Entry]\nType=Application\nName=Unconfirmed\nExec=/usr/bin/unconfirmed-long-name\n");
     snprintf(p, sizeof(p), "%s/editor.desktop", sys_apps);
     write_file(p, "[Desktop Entry]\nType=Application\nName=Editor\nExec=/bin/sh -c run\nStartupWMClass=MyEditor\n");
     snprintf(p, sizeof(p), "%s/shelltool.desktop", sys_apps);
@@ -383,6 +397,9 @@ static void test_running_apps_detection(void) {
 
     assert(strstr(s, "\tkitty\n") != NULL);
     assert(strstr(s, "\tlong\n") != NULL);
+    assert(strstr(s, "\tdeskshell\n") != NULL);
+    assert(strstr(s, "\twebapp\n") == NULL);
+    assert(strstr(s, "\tunconfirmed\n") == NULL);
     assert(strstr(s, "\teditor\n") != NULL);
     assert(strstr(s, "\tshelltool\n") == NULL);
     assert(strstr(s, "\tinitapp\n") == NULL);

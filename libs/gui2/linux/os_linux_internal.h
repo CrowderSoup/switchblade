@@ -71,7 +71,7 @@ typedef struct {
 
 typedef struct {
     char exe_base[128];
-    char comm[32];
+    char comm[128];                    // full name when /proc/<pid>/comm was cut short and cmdline has it
     char flatpak_id[128];
     char snap_pkg[64];
 } OsLinProcName;
