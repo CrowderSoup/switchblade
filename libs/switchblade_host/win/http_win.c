@@ -562,9 +562,14 @@ static DWORD WINAPI http_worker(LPVOID param) {
         DWORD err = GetLastError();
         http_slot_close_req(j->slot_idx); WinHttpCloseHandle(hconn);
         if (!atomic_load(&g_slots[j->slot_idx].cancelled)) {
-            if (ok) (void)http_push_raw(j->host, j->req_id, (int)j->slot_idx, 'R', rflags, (uint16_t)status,
-                                        (const uint8_t *)meta, mlen, buf, blen_out);
-            else http_push_err(j, err == ERROR_WINHTTP_TIMEOUT ? "timeout" : "network_error");
+            if (ok) {
+                if (!http_push_raw(j->host, j->req_id, (int)j->slot_idx, 'R', rflags, (uint16_t)status,
+                                   (const uint8_t *)meta, mlen, buf, blen_out)) {
+                    http_push_err(j, "queue_overflow");
+                }
+            } else {
+                http_push_err(j, err == ERROR_WINHTTP_TIMEOUT ? "timeout" : "network_error");
+            }
         }
         free(buf);
         goto done;
