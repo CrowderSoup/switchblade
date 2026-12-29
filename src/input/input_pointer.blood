@@ -494,10 +494,22 @@ priv fn app_apply_glass_preset(mut st: LauncherState, host: HostHandle, g: Glass
 /// preset takes its form in the new theme, and a Custom glass stays as it was saved. Nothing is
 /// written: `glass.tsv` names the preset, and a launch resolves it against the appearance again.
 priv fn app_sync_appearance(mut st: LauncherState, host: HostHandle) needs { Panel } {
-    let theme = st.overrides.appearance.theme(st.panel.system_dark)
+    let theme = st.panel.glass_slots.colors.theme(st.overrides.appearance.theme(st.panel.system_dark))
     if st.panel.glass_slots.theme == theme { return () }
     st.panel.glass_slots.theme = theme
-    st.panel.glass = glass_refresh_builtin(st.panel.glass, theme)
+    st.panel.glass = st.panel.glass_slots.refresh(st.panel.glass)
+    host_sync_glass(host, st.panel.glass, st.panel.glass_slots)
+    st.dirty = true
+}
+
+/// Re-read `palette.tsv` before a summon draws its first frame, so a desktop theme change is already
+/// in it. A file caught mid-write keeps the colors in use.
+priv fn app_reload_palette(mut st: LauncherState, host: HostHandle) needs { Panel, std.sys.Fs } {
+    let colors = load_palette_colors(st.home) ?? return ()
+    if st.panel.glass_slots.colors == colors { return () }
+    st.panel.glass_slots.colors = colors
+    st.panel.glass_slots.theme = colors.theme(st.overrides.appearance.theme(st.panel.system_dark))
+    st.panel.glass = st.panel.glass_slots.refresh(st.panel.glass)
     host_sync_glass(host, st.panel.glass, st.panel.glass_slots)
     st.dirty = true
 }

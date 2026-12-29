@@ -616,7 +616,12 @@ float switchblade_mac_measure_text_active(const uint8_t *text, uint64_t text_len
 uint64_t switchblade_mac_set_glass_knobs(uint64_t host, const SwitchbladeGlassKnobs *knobs, uint64_t count) {
     BORROW_SHELL(s, host);
     if (!s || !knobs || count == 0) return 0;
-    s->knobs = knobs[0]; s->has_knobs = true; return 1;
+    s->knobs = knobs[0]; s->has_knobs = true;
+    // Packed sRGB weighed like Rec.709 luma: enough to tell a light sheet from a dark one.
+    uint32_t rgb = knobs[0].fill_rgb;
+    uint32_t luma = ((rgb >> 16 & 255u) * 54u + (rgb >> 8 & 255u) * 183u + (rgb & 255u) * 19u) >> 8;
+    if (rgb != 0u) gui2_linux_gpu_set_backing(s->gpu, rgb, luma > 187u);
+    return 1;
 }
 uint64_t switchblade_mac_read_glass_knobs(uint64_t host, SwitchbladeGlassKnobs *knobs, uint64_t cap) {
     BORROW_SHELL(s, host);

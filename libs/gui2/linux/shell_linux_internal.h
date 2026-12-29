@@ -26,6 +26,14 @@ struct wl_output;
 struct wl_surface;
 struct xdg_surface;
 struct xdg_toplevel;
+struct wl_buffer;
+struct wl_shm;
+struct wp_fractional_scale_manager_v1;
+struct wp_fractional_scale_v1;
+struct wp_viewport;
+struct wp_viewporter;
+struct zwlr_layer_shell_v1;
+struct zwlr_layer_surface_v1;
 struct xkb_context;
 struct xkb_keymap;
 struct xkb_state;
@@ -88,6 +96,22 @@ typedef struct LinuxShell {
     struct xkb_state     *xkb_st;
     double                ptr_x, ptr_y;
     int32_t               wl_out_scale;
+    // SWITCHBLADE_SCALE is set, so the compositor's own scale is ignored.
+    bool                  scale_forced;
+
+    // Overlay panel, its click-away surface, and fractional scaling (shell_linux_layer.c)
+    struct zwlr_layer_shell_v1            *layer_shell;
+    struct zwlr_layer_surface_v1          *layer_surf;
+    struct wp_viewporter                  *viewporter;
+    struct wp_viewport                    *viewport;
+    struct wp_fractional_scale_manager_v1 *frac_mgr;
+    struct wp_fractional_scale_v1         *frac;
+    struct wl_shm                         *wl_shm;
+    struct wl_buffer                      *dismiss_buf;
+    struct wl_surface                     *dismiss_surf;
+    struct wp_viewport                    *dismiss_viewport;
+    struct zwlr_layer_surface_v1          *dismiss_layer;
+    bool                                   ptr_on_dismiss;
 
     // Wayland key repeat state
     int32_t               rep_rate_hz;
@@ -134,7 +158,18 @@ void sb_sh_parse_argv(LinuxShell *s, int argc, const char *const *argv, const ch
 void sb_sh_parse_cmdline(LinuxShell *s, bool *want_quit);
 void sb_sh_handle_daemon_clients(LinuxShell *s);
 
+// Wayland overlay role, click-away and output scale (shell_linux_layer.c)
+bool sb_sh_layer_bind_global(LinuxShell *s, struct wl_registry *reg, uint32_t name, const char *iface, uint32_t ver);
+bool sb_sh_layer_wanted(const LinuxShell *s);
+bool sb_sh_layer_create(LinuxShell *s);
+uint32_t sb_sh_layer_buffer_scale(const LinuxShell *s);
+void sb_sh_layer_attach_scale(LinuxShell *s);
+void sb_sh_layer_sync_size(LinuxShell *s);
+void sb_sh_layer_destroy(LinuxShell *s);
+void sb_sh_layer_cleanup(LinuxShell *s);
+
 // Wayland and XCB display backends (shell_linux_display.c)
+void sb_sh_apply_logical_size(LinuxShell *s, int32_t w, int32_t h);
 bool sb_sh_try_wayland(LinuxShell *s);
 bool sb_sh_try_xcb(LinuxShell *s);
 void sb_sh_display_cleanup(LinuxShell *s);

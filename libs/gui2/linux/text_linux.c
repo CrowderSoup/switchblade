@@ -121,7 +121,7 @@ static float srgb_to_linear(uint8_t c) {
     return (x <= 0.04045f) ? (x / 12.92f) : powf((x + 0.055f) / 1.055f, 2.4f);
 }
 
-static blood_f16x4 rgba8_to_p3_premul(const uint8_t rgba[4]) {
+blood_f16x4 gui2_linux_rgba8_to_p3_premul(const uint8_t rgba[4]) {
     float sr = srgb_to_linear(rgba[0]);
     float sg = srgb_to_linear(rgba[1]);
     float sb = srgb_to_linear(rgba[2]);
@@ -749,7 +749,7 @@ uint32_t gui2_linux_text_shape_runs(
         float box_h_px = tr->rect[3] * scale;
         float baseline_px = roundf(box_y_px + (box_h_px + fs->ascent_px - fs->descent_px) * 0.5f);
 
-        blood_f16x4 col = rgba8_to_p3_premul(tr->rgba);
+        blood_f16x4 col = gui2_linux_rgba8_to_p3_premul(tr->rgba);
         // Keycaps & single-char glyphs never truncate; wider labels truncate cleanly with '…'.
         bool can_trunc = (tr->byte_len > 3u && tr->rect[2] >= 48.0f);
 

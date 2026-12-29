@@ -77,6 +77,8 @@ struct Gui2LinuxGpu {
     uint32_t             frame_ix;
     bool                 headless;
     bool                 light_bg;
+    // Packed sRGB of the glass fill the panel sits on, as the last glass knobs gave it.
+    uint32_t             backing_rgb;
     bool                 surface_configured;
 
     Gui2LinuxText       *text;

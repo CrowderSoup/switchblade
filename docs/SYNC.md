@@ -38,6 +38,7 @@ All paths below are under `~/.config/switchblade`.
 | `widgets.tsv` | `SWITCHBLADE_WIDGETS_V1` then `PRICE\t<symbol>` and `SLOT\t<slug>\t0\|1` | Root widget strip order, enabled flags and chosen ticker | At boot |
 | `glass.tsv` | Glass preset parameters | Chosen Liquid Glass preset | At boot |
 | `glass-custom-1.tsv` … `glass-custom-6.tsv` | Glass preset parameters | The six saved custom slots | At boot |
+| `palette.tsv` | `key\t#RRGGBB` rows, `#` comments | [Colors](#palettetsv-colors) that replace the built-in theme's | On summon |
 | `scripts/` | Flat folder of executable files | Script Commands | At boot, or `switchblade ctl run cmd:reload_scripts` |
 | `extensions/<slug>/switchblade.toml` | Extension manifest (legacy name `manifest.toml` also read) | Tier 0 (`schema = 1`) extensions including AI `prompt` commands, and `schema = 2` plugin manifests | On summon |
 | `extensions/<slug>/*.wasm` | WebAssembly 2.0 module (typically `plugin.wasm`) | `schema = 2` plugin code; sync or reinstall with `switchblade ext install` (see [PLUGINS.md](PLUGINS.md)) | On summon |
@@ -54,6 +55,24 @@ Two caveats:
   repo; review them before pushing to a public one.
 - `scripts/` relies on the executable bit, so use a dotfiles flow that preserves file modes (plain
   Git does; some copy-based exporters do not). `chmod +x` after applying if in doubt.
+
+## `palette.tsv`: colors
+
+Switchblade never writes this file, so a theme switcher can generate it. The next summon picks up a
+change. Set any of these, separated from the color by a tab:
+
+| Key | Colors |
+| --- | --- |
+| `background` | The panel, and the menus and cards that sit a step above it |
+| `border` | The panel's hairline; `text` when left out |
+| `text` | Titles, body text and the faint fills under rows and controls |
+| `muted` | Secondary text and placeholders |
+| `accent` | Links, focus, the caret and accent fills, in place of the accent preset |
+| `on_accent` | Text on a solid accent fill; black or white when left out |
+| `ok`, `warn`, `danger` | Status colors |
+
+A light `background` switches the panel to its Light form. `background` and `border` tint the
+built-in glass presets, which still set how much desktop shows through. Custom glass keeps its own.
 
 ## `overrides.tsv`: sync with review
 
@@ -210,7 +229,7 @@ with `ls -l` after applying.
 
 | What changed | What to do |
 | --- | --- |
-| `quicklinks.tsv`, `snippets.tsv`, `extensions/`, `providers.d/` | Nothing — reloaded on the next summon |
+| `quicklinks.tsv`, `snippets.tsv`, `palette.tsv`, `extensions/`, `providers.d/` | Nothing — reloaded on the next summon |
 | `scripts/` | `switchblade ctl run cmd:reload_scripts` (or restart) |
 | `overrides.tsv`, `widgets.tsv`, `glass*.tsv`, `weather.tsv`, `emoji-combos.tsv` | `switchblade ctl quit` first, then pull, then relaunch |
 

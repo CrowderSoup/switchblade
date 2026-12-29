@@ -31,7 +31,7 @@ pub enum GlassTone {
 
 /// Dynamic user-knobbed neutral glass tint (used only for live GlassConfig pill_fill / pill_rim).
 @budget(max_heap_allocs: 0)
-priv fn view_glass_tint(th: Theme, alpha: f32) -> ui.Color {
+priv fn view_glass_tint(th: Palette, alpha: f32) -> ui.Color {
     th.border_row(Border.GlassRim, State.Rest).with_alpha(alpha)
 }
 
@@ -62,7 +62,7 @@ priv fn view_glass_themed(th: Palette, tone: GlassTone) -> ui.Color {
         GlassTone.AccentSubtle => th.control(Control.Subtle, State.Rest),
         GlassTone.AccentFill => th.control(Control.Tint, State.Rest),
         GlassTone.TextSelection => {
-            let row = th.mode.accent_control_row(th.accent, Control.Tint, State.Rest)
+            let row = th.control_row(Control.Tint, State.Rest)
             let a = if th.mode == Theme.Dark && !(th.accent is AccentPreset.Monochrome) { row.a * 0.55 } else { row.a }
             row.with_alpha(a)
         },

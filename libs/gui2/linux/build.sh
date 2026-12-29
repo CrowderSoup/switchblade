@@ -10,10 +10,21 @@ mkdir -p "$OUT"
 XDG_XML="$(pkg-config --variable=pkgdatadir wayland-protocols)/stable/xdg-shell/xdg-shell.xml"
 wayland-scanner client-header "$XDG_XML" "$OUT/xdg-shell-client-protocol.h"
 wayland-scanner private-code  "$XDG_XML" "$OUT/xdg-shell-client-protocol.c"
+WP_DIR="$(pkg-config --variable=pkgdatadir wayland-protocols)"
+# wlr-layer-shell isn't part of wayland-protocols, so protocols/ carries it.
+for xml in "$WP_DIR/stable/viewporter/viewporter.xml" "$WP_DIR/staging/fractional-scale/fractional-scale-v1.xml" \
+           "$DIR/protocols/wlr-layer-shell-unstable-v1.xml"; do
+  name="$(basename "$xml" .xml)"
+  wayland-scanner client-header "$xml" "$OUT/$name-client-protocol.h"
+  wayland-scanner private-code  "$xml" "$OUT/$name-client-protocol.c"
+done
 
 CFLAGS=(-std=c11 -O2 -Wall -Wextra -Werror -I"$WGPU_PREFIX/include" -I"$DIR" -I"$DIR/../../ui/mac" -I"$DIR/../../switchblade_host/mac" -I"$OUT" $(pkg-config --cflags freetype2 harfbuzz fontconfig libpng cairo wayland-client xkbcommon xcb))
 
 "$CC" "${CFLAGS[@]}" -c "$OUT/xdg-shell-client-protocol.c" -o "$OUT/xdg-shell.o"
+for name in viewporter fractional-scale-v1 wlr-layer-shell-unstable-v1; do
+  "$CC" "${CFLAGS[@]}" -c "$OUT/$name-client-protocol.c" -o "$OUT/$name.o"
+done
 "$CC" "${CFLAGS[@]}" -c "$DIR/text_linux.c" -o "$OUT/text_linux.o"
 "$CC" "${CFLAGS[@]}" -c "$DIR/text_linux_fallback.c" -o "$OUT/text_linux_fallback.o"
 "$CC" "${CFLAGS[@]}" -c "$DIR/icon_linux.c" -o "$OUT/icon_linux.o"
@@ -22,6 +33,7 @@ CFLAGS=(-std=c11 -O2 -Wall -Wextra -Werror -I"$WGPU_PREFIX/include" -I"$DIR" -I"
 "$CC" "${CFLAGS[@]}" -c "$DIR/wgpu_linux_draw.c" -o "$OUT/wgpu_linux_draw.o"
 "$CC" "${CFLAGS[@]}" -c "$DIR/shell_linux.c" -o "$OUT/shell_linux.o"
 "$CC" "${CFLAGS[@]}" -c "$DIR/shell_linux_display.c" -o "$OUT/shell_linux_display.o"
+"$CC" "${CFLAGS[@]}" -c "$DIR/shell_linux_layer.c" -o "$OUT/shell_linux_layer.o"
 "$CC" "${CFLAGS[@]}" -c "$DIR/shell_linux_daemon.c" -o "$OUT/shell_linux_daemon.o"
 "$CC" "${CFLAGS[@]}" -c "$DIR/window_host_linux.c" -o "$OUT/window_host_linux.o"
 "$CC" "${CFLAGS[@]}" -c "$DIR/os_linux.c" -o "$OUT/os_linux.o"
@@ -44,7 +56,8 @@ CFLAGS=(-std=c11 -O2 -Wall -Wextra -Werror -I"$WGPU_PREFIX/include" -I"$DIR" -I"
 "$CC" "${CFLAGS[@]}" -c "$DIR/tabs_linux.c" -o "$OUT/tabs_linux.o"
 "$CC" "${CFLAGS[@]}" -c "$DIR/media_linux.c" -o "$OUT/media_linux.o"
 "$CC" "${CFLAGS[@]}" -c "$DIR/hot_linux.c" -o "$OUT/hot_linux.o"
+"$CC" "${CFLAGS[@]}" -c "$DIR/svg_linux_rsvg.c" -o "$OUT/svg_linux_rsvg.o"
 "$CC" -std=c11 -O2 -I"$DIR" -c "$DIR/svg_linux.c" -o "$OUT/svg_linux.o"
 rm -f "$OUT/libgui2linux.a"
-ar rcs "$OUT/libgui2linux.a" "$OUT/xdg-shell.o" "$OUT/text_linux.o" "$OUT/text_linux_fallback.o" "$OUT/icon_linux.o" "$OUT/icon_linux_render.o" "$OUT/wgpu_linux.o" "$OUT/wgpu_linux_draw.o" "$OUT/shell_linux.o" "$OUT/shell_linux_display.o" "$OUT/shell_linux_daemon.o" "$OUT/window_host_linux.o" "$OUT/os_linux.o" "$OUT/os_linux_clip.o" "$OUT/os_linux_apps.o" "$OUT/os_linux_scripts.o" "$OUT/os_linux_scripts_tools.o" "$OUT/os_linux_updater.o" "$OUT/os_linux_updater_verify.o" "$OUT/os_linux_http_parse.o" "$OUT/os_linux_http_curl.o" "$OUT/os_linux_http.o" "$OUT/os_linux_image.o" "$OUT/os_linux_sysmon.o" "$OUT/os_linux_wm.o" "$OUT/watch_linux.o" "$OUT/watch_linux_scan.o" "$OUT/dict_linux.o" "$OUT/notify_linux.o" "$OUT/tabs_linux.o" "$OUT/media_linux.o" "$OUT/svg_linux.o" "$OUT/hot_linux.o"
+ar rcs "$OUT/libgui2linux.a" "$OUT/xdg-shell.o" "$OUT/viewporter.o" "$OUT/fractional-scale-v1.o" "$OUT/wlr-layer-shell-unstable-v1.o" "$OUT/shell_linux_layer.o" "$OUT/text_linux.o" "$OUT/text_linux_fallback.o" "$OUT/icon_linux.o" "$OUT/icon_linux_render.o" "$OUT/wgpu_linux.o" "$OUT/wgpu_linux_draw.o" "$OUT/shell_linux.o" "$OUT/shell_linux_display.o" "$OUT/shell_linux_daemon.o" "$OUT/window_host_linux.o" "$OUT/os_linux.o" "$OUT/os_linux_clip.o" "$OUT/os_linux_apps.o" "$OUT/os_linux_scripts.o" "$OUT/os_linux_scripts_tools.o" "$OUT/os_linux_updater.o" "$OUT/os_linux_updater_verify.o" "$OUT/os_linux_http_parse.o" "$OUT/os_linux_http_curl.o" "$OUT/os_linux_http.o" "$OUT/os_linux_image.o" "$OUT/os_linux_sysmon.o" "$OUT/os_linux_wm.o" "$OUT/watch_linux.o" "$OUT/watch_linux_scan.o" "$OUT/dict_linux.o" "$OUT/notify_linux.o" "$OUT/tabs_linux.o" "$OUT/media_linux.o" "$OUT/svg_linux.o" "$OUT/svg_linux_rsvg.o" "$OUT/hot_linux.o"
 ls -lh "$OUT/libgui2linux.a"

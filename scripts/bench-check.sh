@@ -81,6 +81,7 @@ GIT_SHA="$(git rev-parse --short=9 HEAD 2>/dev/null || echo unknown)"
 case "$(uname -s)/$(uname -m)" in
   Darwin/arm64) HOST_PLATFORM="macos-arm64" ;;
   Linux/x86_64) HOST_PLATFORM="linux-x86_64" ;;
+  Linux/aarch64) HOST_PLATFORM="linux-arm64" ;;
   *)            HOST_PLATFORM="$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)" ;;
 esac
 

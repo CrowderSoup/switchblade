@@ -1,0 +1,72 @@
+/// `palette.tsv` parsing, and how its colors reach the inks, surfaces and glass.
+namespace switchblade
+
+priv const PC_JADE: str = "# jade\nbackground\t#142620\ntext\t#dfede5\nmuted\t#91ad9f\naccent\t#8bcbb1\ndanger\t#d88d91\n"
+
+test "palette.tsv rows set their color and everything else is skipped" {
+    let c = PaletteColors.decode_tsv("# note\n\nbackground\t#142620\r\naccent \t #8bcbb1\ntext\tnot-a-color\nunknown\t#ffffff\nborder\n#muted\t#ffffff\n")
+    assert c == PaletteColors {}.with(PaletteKey.Background, 0x142620).with(PaletteKey.Accent, 0x8bcbb1)
+    assert PaletteColors.decode_tsv("") == PaletteColors {}
+}
+
+test "without a palette every role keeps its built-in color" {
+    for mode in [Theme.Dark, Theme.Light] {
+        let p = Palette { mode }
+        assert p.ink_row(Ink.Title, State.Rest).srgb == mode.ink_row(Ink.Title, State.Rest).srgb
+        assert p.surface_row(Surface.Popover, State.Rest).srgb == mode.surface_row(Surface.Popover, State.Rest).srgb
+        assert p.border_row(Border.Focus, State.Rest).srgb == mode.border_row(Border.Focus, State.Rest).srgb
+        let slots = GlassSlots.new()
+        slots.theme = mode
+        assert GlassConfig.encode_tsv(slots.builtin(GlassPreset.Dusk)) == GlassConfig.encode_tsv(GlassConfig.for_preset_in(GlassPreset.Dusk, mode))
+    }
+}
+
+test "palette colors replace a role's color and keep its opacity" {
+    let p = Palette { mode: Theme.Dark, colors: PaletteColors.decode_tsv(PC_JADE) }
+    let plain = Palette { mode: Theme.Dark }
+    assert p.ink_row(Ink.Text, State.Rest).srgb == 0xdfede5
+    assert p.ink_row(Ink.Faint, State.Rest).srgb == 0x91ad9f
+    assert p.ink_row(Ink.Link, State.Rest).srgb == 0x8bcbb1
+    assert p.ink_row(Ink.Danger, State.Rest).srgb == 0xd88d91
+    // Roles the file leaves out stay as they were.
+    assert p.ink_row(Ink.Warn, State.Rest).srgb == plain.ink_row(Ink.Warn, State.Rest).srgb
+    let rim = p.border_row(Border.GlassRim, State.Rest)
+    assert rim.srgb == 0xdfede5 && rim.a == plain.border_row(Border.GlassRim, State.Rest).a
+    // The Display P3 lanes the GPU reads follow the packed color.
+    let want = color_from_srgb_u8(0xdf, 0xed, 0xe5, rim.a)
+    assert rim.p3_r == want.r && rim.p3_g == want.g && rim.p3_b == want.b
+}
+
+test "surfaces keep their step from the background" {
+    let p = Palette { mode: Theme.Dark, colors: PaletteColors.decode_tsv(PC_JADE) }
+    assert p.surface_row(Surface.Base, State.Rest).srgb == 0x142620
+    let base = Theme.Dark.surface_row(Surface.Base, State.Rest)
+    let pop = Theme.Dark.surface_row(Surface.Popover, State.Rest)
+    assert p.surface_row(Surface.Popover, State.Rest).g8() - 0x26 == pop.g8() - base.g8()
+    assert rgb_shift(0xf0f0f0, 0x000000, 0x202020) == 0xffffff && rgb_shift(0x101010, 0x202020, 0x000000) == 0
+}
+
+test "text on the accent is readable unless the file chooses it" {
+    let light = PaletteColors {}.with(PaletteKey.Accent, 0x8bcbb1)
+    let dark = PaletteColors {}.with(PaletteKey.Accent, 0x1e3a8a)
+    assert light.ink(Ink.OnAccent) == Option<u32>.Some(0x0b0b0b) && dark.ink(Ink.OnAccent) == Option<u32>.Some(0xffffff)
+    assert light.with(PaletteKey.OnAccent, 0x123456).ink(Ink.OnAccent) == Option<u32>.Some(0x123456)
+    assert PaletteColors {}.ink(Ink.OnAccent) is .None
+}
+
+test "a palette tints built-in glass, picks its theme and leaves Custom glass alone" {
+    let slots = GlassSlots.new()
+    slots.colors = PaletteColors {}.with(PaletteKey.Background, 0xeff1f5).with(PaletteKey.Border, 0x4c4f69)
+    slots.theme = slots.colors.theme(Theme.Dark)
+    assert slots.theme == Theme.Light
+    let g = slots.refresh(GlassConfig { preset: GlassPreset.Carbon })
+    assert glass_pack_rgb(g.fill_r, g.fill_g, g.fill_b) == 0xeff1f5 && glass_pack_rgb(g.rim_r, g.rim_g, g.rim_b) == 0x4c4f69
+    assert g.fill_alpha == GlassConfig.for_preset_in(GlassPreset.Carbon, Theme.Light).fill_alpha && glass_theme(g) == Theme.Light
+    let custom = GlassConfig { preset: GlassPreset.Custom1, fill_r: 40 }
+    assert GlassConfig.encode_tsv(slots.refresh(custom)) == GlassConfig.encode_tsv(custom)
+    // Black survives the knobs, which read a zero color as unset.
+    slots.colors = PaletteColors {}.with(PaletteKey.Background, 0)
+    let black = GlassConfig.from_knobs(slots.builtin(GlassPreset.Dusk).to_knobs_for(slots))
+    assert black.fill_r == 0 && black.fill_g == 0 && black.fill_b == 1
+    assert PaletteColors {}.theme(Theme.Light) == Theme.Light
+}

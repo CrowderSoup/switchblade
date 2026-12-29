@@ -674,7 +674,7 @@ bool sb_icon_try_draw_svg_or_png(cairo_t *cr, const char *path, uint32_t px_w, u
         }
         uint8_t *rgba = (uint8_t *)malloc((size_t)px_w * (size_t)px_h * 4u);
         if (!rgba) return false;
-        bool ok = gui2_linux_rasterize_svg_rgba(use_path, px_w, px_h, rgba);
+        bool ok = gui2_linux_rasterize_svg_rsvg(use_path, px_w, px_h, rgba) || gui2_linux_rasterize_svg_rgba(use_path, px_w, px_h, rgba);
         if (ok) {
             cairo_surface_t *img = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, (int)px_w, (int)px_h);
             uint8_t *dst = (img && cairo_surface_status(img) == CAIRO_STATUS_SUCCESS)

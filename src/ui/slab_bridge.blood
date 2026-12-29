@@ -264,7 +264,7 @@ priv fn slab_liquid_glass(glass: ui.Glass, corners: ui.CornerShape, radius: f32,
 
 /// Liquid Glass keyboard selection pill style matching `view_emit_selection_surface` optics exactly.
 @budget(max_heap_allocs: 0)
-priv fn slab_selection_style(glass: GlassConfig, radius: f32) -> ui.slab.Style {
+priv fn slab_selection_style(th: Palette, glass: GlassConfig, radius: f32) -> ui.slab.Style {
     let gt = glass_theme(glass)
     let fill_a: f32 = if gt == Theme.Light { std.num.max(glass.pill_fill * 5.0, 0.048) } else { glass.pill_fill }
     let rim_a: f32 = if gt == Theme.Light { std.num.max(glass.pill_rim * 3.0, 0.060) } else { glass.pill_rim }
@@ -274,8 +274,8 @@ priv fn slab_selection_style(glass: GlassConfig, radius: f32) -> ui.slab.Style {
         ui.Glass.Pill,
         ui.CornerShape.Squircle,
         radius,
-        view_glass_tint(gt, fill_a),
-        view_glass_tint(gt, rim_a),
+        view_glass_tint(th, fill_a),
+        view_glass_tint(th, rim_a),
         ui.GlassRim { width: RULE_W, glow_spread: 5.0, glow: glow_s, sheen: 0.80, corner: 0.25, wash: wash_s },
         false,
         0.0,

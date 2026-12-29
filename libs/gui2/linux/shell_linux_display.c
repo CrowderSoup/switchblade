@@ -71,18 +71,27 @@ static const struct wl_keyboard_listener kbd_l = {
 };
 
 static void wl_ptr_enter(void *d, struct wl_pointer *p, uint32_t s, struct wl_surface *sf, wl_fixed_t x, wl_fixed_t y) {
-    (void)p;(void)s;(void)sf; LinuxShell *sh = (LinuxShell *)d; sh->ptr_x = wl_fixed_to_double(x); sh->ptr_y = wl_fixed_to_double(y);
+    (void)p;(void)s; LinuxShell *sh = (LinuxShell *)d;
+    sh->ptr_on_dismiss = sf && sf == sh->dismiss_surf;
+    if (sh->ptr_on_dismiss) return;
+    sh->ptr_x = wl_fixed_to_double(x); sh->ptr_y = wl_fixed_to_double(y);
     double inv_ui = (sh->ui_scale > 0.0f) ? (1.0 / (double)sh->ui_scale) : 1.0;
     sb_sh_push_ev(sh, (HostEvent){ .kind = GUI2_EV_MOVE, .a = (int32_t)lround(sh->ptr_x * inv_ui * 16.0), .b = (int32_t)lround(sh->ptr_y * inv_ui * 16.0), .t_ns = sb_sh_mono_ns() });
 }
 static void wl_ptr_leave(void *d, struct wl_pointer *p, uint32_t s, struct wl_surface *sf) { (void)d;(void)p;(void)s;(void)sf; }
 static void wl_ptr_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
-    (void)p;(void)t; LinuxShell *sh = (LinuxShell *)d; sh->ptr_x = wl_fixed_to_double(x); sh->ptr_y = wl_fixed_to_double(y);
+    (void)p;(void)t; LinuxShell *sh = (LinuxShell *)d;
+    if (sh->ptr_on_dismiss) return;
+    sh->ptr_x = wl_fixed_to_double(x); sh->ptr_y = wl_fixed_to_double(y);
     double inv_ui = (sh->ui_scale > 0.0f) ? (1.0 / (double)sh->ui_scale) : 1.0;
     sb_sh_push_ev(sh, (HostEvent){ .kind = GUI2_EV_MOVE, .a = (int32_t)lround(sh->ptr_x * inv_ui * 16.0), .b = (int32_t)lround(sh->ptr_y * inv_ui * 16.0), .t_ns = sb_sh_mono_ns() });
 }
 static void wl_ptr_btn(void *d, struct wl_pointer *p, uint32_t s, uint32_t t, uint32_t btn, uint32_t st) {
     (void)p;(void)s;(void)t; LinuxShell *sh = (LinuxShell *)d;
+    if (sh->ptr_on_dismiss) {
+        if (st == WL_POINTER_BUTTON_STATE_PRESSED) sb_sh_push_ev(sh, (HostEvent){ .kind = GUI2_EV_BLUR, .t_ns = sb_sh_mono_ns() });
+        return;
+    }
     uint32_t mods = sb_sh_normalize_mods(sb_sh_xkb_mods(sh->xkb_st));
     double inv_ui = (sh->ui_scale > 0.0f) ? (1.0 / (double)sh->ui_scale) : 1.0;
     if (btn == 272u) sb_sh_push_ev(sh, (HostEvent){ .kind = (st == WL_POINTER_BUTTON_STATE_PRESSED ? GUI2_EV_DOWN : GUI2_EV_UP),
@@ -90,7 +99,7 @@ static void wl_ptr_btn(void *d, struct wl_pointer *p, uint32_t s, uint32_t t, ui
 }
 static void wl_ptr_axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t ax, wl_fixed_t v) {
     (void)p;(void)t; LinuxShell *sh = (LinuxShell *)d;
-    if (ax == WL_POINTER_AXIS_VERTICAL_SCROLL) sb_sh_push_ev(sh, (HostEvent){ .kind = GUI2_EV_SCROLL, .b = (int32_t)(-wl_fixed_to_double(v) * 16.0), .t_ns = sb_sh_mono_ns() });
+    if (ax == WL_POINTER_AXIS_VERTICAL_SCROLL && !sh->ptr_on_dismiss) sb_sh_push_ev(sh, (HostEvent){ .kind = GUI2_EV_SCROLL, .b = (int32_t)(-wl_fixed_to_double(v) * 16.0), .t_ns = sb_sh_mono_ns() });
 }
 static void wl_ptr_frame(void *d, struct wl_pointer *p) { (void)d;(void)p; }
 static void wl_ptr_src(void *d, struct wl_pointer *p, uint32_t s) { (void)d;(void)p;(void)s; }
@@ -141,8 +150,8 @@ static void xdg_surf_cfg(void *d, struct xdg_surface *xs, uint32_t ser) {
     s->configured = true;
 }
 static const struct xdg_surface_listener xdg_surf_l = { .configure = xdg_surf_cfg };
-static void xdg_top_cfg(void *d, struct xdg_toplevel *xt, int32_t w, int32_t h, struct wl_array *st) {
-    (void)xt;(void)st; LinuxShell *s = (LinuxShell *)d;
+// The compositor's size for the window, in its logical pixels; 0 leaves the size to us.
+void sb_sh_apply_logical_size(LinuxShell *s, int32_t w, int32_t h) {
     if (w > 0 && h > 0) {
         float ui_sc = s->ui_scale > 0.0f ? s->ui_scale : 1.0f;
         uint32_t lw = (uint32_t)lroundf((float)w / ui_sc);
@@ -151,10 +160,15 @@ static void xdg_top_cfg(void *d, struct xdg_toplevel *xt, int32_t w, int32_t h, 
         if (abs(h - (int32_t)lroundf((float)s->h_pt * ui_sc)) <= 1) lh = s->h_pt;
         if (lw != s->w_pt || lh != s->h_pt) {
             s->w_pt = lw; s->h_pt = lh;
+            if (s->viewport) sb_sh_layer_sync_size(s);
             if (s->gpu) gui2_linux_gpu_resize(s->gpu, s->w_pt, s->h_pt, s->scale);
             sb_sh_push_ev(s, (HostEvent){ .kind = GUI2_EV_RESIZE, .a = (int32_t)(s->w_pt * 16u), .b = (int32_t)(s->h_pt * 16u), .t_ns = sb_sh_mono_ns() });
         }
     }
+}
+static void xdg_top_cfg(void *d, struct xdg_toplevel *xt, int32_t w, int32_t h, struct wl_array *st) {
+    (void)xt;(void)st;
+    sb_sh_apply_logical_size((LinuxShell *)d, w, h);
 }
 static void xdg_top_close(void *d, struct xdg_toplevel *xt) {
     (void)xt; LinuxShell *s = (LinuxShell *)d;
@@ -169,6 +183,7 @@ static const struct xdg_toplevel_listener xdg_top_l = { .configure = xdg_top_cfg
 
 static void reg_global(void *d, struct wl_registry *reg, uint32_t name, const char *iface, uint32_t ver) {
     LinuxShell *s = (LinuxShell *)d;
+    if (sb_sh_layer_bind_global(s, reg, name, iface, ver)) return;
     if (strcmp(iface, wl_compositor_interface.name) == 0) s->wl_comp = wl_registry_bind(reg, name, &wl_compositor_interface, ver < 4 ? ver : 4);
     else if (strcmp(iface, xdg_wm_base_interface.name) == 0) { s->xdg_base = wl_registry_bind(reg, name, &xdg_wm_base_interface, ver < 2 ? ver : 2); xdg_wm_base_add_listener(s->xdg_base, &xdg_base_l, s); }
     else if (strcmp(iface, wl_seat_interface.name) == 0) { s->wl_seat = wl_registry_bind(reg, name, &wl_seat_interface, ver < 5 ? ver : 5); wl_seat_add_listener(s->wl_seat, &seat_l, s); }
@@ -180,6 +195,7 @@ static const struct wl_registry_listener reg_l = { .global = reg_global, .global
 static void wayland_destroy_window(LinuxShell *s) {
     s->rep_active = false;
     if (s->gpu) gui2_linux_gpu_rebind_surface(s->gpu, NULL, s->w_pt, s->h_pt, s->scale);
+    sb_sh_layer_destroy(s);
     if (s->xdg_top) { xdg_toplevel_destroy(s->xdg_top); s->xdg_top = NULL; }
     if (s->xdg_surf) { xdg_surface_destroy(s->xdg_surf); s->xdg_surf = NULL; }
     if (s->wl_surf) { wl_surface_destroy(s->wl_surf); s->wl_surf = NULL; }
@@ -226,8 +242,6 @@ static bool wayland_wait_configured(LinuxShell *s, int timeout_ms) {
 static bool wayland_create_window(LinuxShell *s) {
     if (s->wl_surf) return true;
     if (!s->wl_dpy || !s->wl_comp || !s->xdg_base) return false;
-    int sc_i = (int)roundf(s->base_scale > 0.0f ? s->base_scale : s->scale);
-    if (sc_i < 1) sc_i = 1;
     float ui_sc = s->ui_scale > 0.0f ? s->ui_scale : 1.0f;
     int32_t phys_w = (int32_t)lroundf((float)s->w_pt * ui_sc);
     int32_t phys_h = (int32_t)lroundf((float)s->h_pt * ui_sc);
@@ -236,7 +250,14 @@ static bool wayland_create_window(LinuxShell *s) {
     s->configured = false;
     s->wl_surf = wl_compositor_create_surface(s->wl_comp);
     if (!s->wl_surf) return false;
-    if (sc_i > 1 && wl_surface_get_version(s->wl_surf) >= 3) wl_surface_set_buffer_scale(s->wl_surf, sc_i);
+    sb_sh_layer_attach_scale(s);
+    if (sb_sh_layer_wanted(s)) {
+        if (!sb_sh_layer_create(s)) { wayland_destroy_window(s); return false; }
+        wl_surface_commit(s->wl_surf);
+        if (wayland_wait_configured(s, 250)) return true;
+        wayland_destroy_window(s);
+        return false;
+    }
     s->xdg_surf = xdg_wm_base_get_xdg_surface(s->xdg_base, s->wl_surf);
     if (!s->xdg_surf) { wayland_destroy_window(s); return false; }
     xdg_surface_add_listener(s->xdg_surf, &xdg_surf_l, s);
@@ -257,6 +278,7 @@ static bool wayland_create_window(LinuxShell *s) {
 
 static void wayland_cleanup(LinuxShell *s) {
     s->rep_active = false;
+    sb_sh_layer_cleanup(s);
     if (s->xdg_top) { xdg_toplevel_destroy(s->xdg_top); s->xdg_top = NULL; }
     if (s->xdg_surf) { xdg_surface_destroy(s->xdg_surf); s->xdg_surf = NULL; }
     if (s->wl_surf) { wl_surface_destroy(s->wl_surf); s->wl_surf = NULL; }
@@ -298,7 +320,8 @@ bool sb_sh_try_wayland(LinuxShell *s) {
     }
 
     const char *env_sc = getenv("SWITCHBLADE_SCALE");
-    int sc_i = env_sc ? (int)gui2_parse_i64(env_sc, NULL) : s->wl_out_scale;
+    s->scale_forced = env_sc != NULL && env_sc[0] != '\0';
+    int sc_i = s->scale_forced ? (int)gui2_parse_i64(env_sc, NULL) : s->wl_out_scale;
     if (sc_i < 1) sc_i = 1;
     if (sc_i > 4) sc_i = 4;
     s->base_scale = (float)sc_i;
@@ -308,7 +331,7 @@ bool sb_sh_try_wayland(LinuxShell *s) {
         wayland_cleanup(s);
         return false;
     }
-    uint32_t bs = (sc_i > 1 && wl_surface_get_version(s->wl_surf) >= 3) ? (uint32_t)sc_i : 1u;
+    uint32_t bs = sb_sh_layer_buffer_scale(s);
     Gui2LinuxSurfaceDesc sd = { .kind = GUI2_LINUX_SURFACE_WAYLAND, .display_or_conn = s->wl_dpy, .wl_surface = s->wl_surf, .buffer_scale = bs };
     s->gpu = gui2_linux_gpu_create(&sd, s->w_pt, s->h_pt, s->scale, s->light_mode);
     if (!s->gpu) {
@@ -572,8 +595,7 @@ static void pump_xcb_events(LinuxShell *s) {
 bool sb_sh_display_show(LinuxShell *s) {
     if (s->kind == GUI2_LINUX_SURFACE_WAYLAND) {
         if (!wayland_create_window(s)) return false;
-        int sc_i = (int)roundf(s->base_scale > 0.0f ? s->base_scale : 1.0f);
-        uint32_t bs = (sc_i > 1 && wl_surface_get_version(s->wl_surf) >= 3) ? (uint32_t)sc_i : 1u;
+        uint32_t bs = sb_sh_layer_buffer_scale(s);
         Gui2LinuxSurfaceDesc sd = { .kind = GUI2_LINUX_SURFACE_WAYLAND, .display_or_conn = s->wl_dpy, .wl_surface = s->wl_surf, .buffer_scale = bs };
         bool ready = gui2_linux_gpu_rebind_surface(s->gpu, &sd, s->w_pt, s->h_pt, s->scale);
         if (!ready) wayland_destroy_window(s);
@@ -624,7 +646,11 @@ void sb_sh_display_apply_scale(LinuxShell *s) {
             xcb_configure_window(s->xcb_conn, s->xcb_win, XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT, vals);
             xcb_flush(s->xcb_conn);
         }
+    } else if (s->kind == GUI2_LINUX_SURFACE_WAYLAND && s->layer_surf && s->wl_surf) {
+        // The next frame commits the new size together with a buffer that fills it.
+        sb_sh_layer_sync_size(s);
     } else if (s->kind == GUI2_LINUX_SURFACE_WAYLAND && s->xdg_top && s->wl_surf) {
+        sb_sh_layer_sync_size(s);
         int32_t pw = (int32_t)lroundf((float)s->w_pt * s->ui_scale);
         int32_t ph = (int32_t)lroundf((float)s->h_pt * s->ui_scale);
         if (pw >= 16 && ph >= 16) {

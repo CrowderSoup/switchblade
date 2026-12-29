@@ -1,0 +1,204 @@
+/// Colors from the user's `palette.tsv`, so a desktop's theme can carry into the panel. Every role the
+/// file leaves out keeps the built-in color, and every role keeps the opacity the design gives it.
+namespace switchblade
+
+@derive(Eq, Copy)
+pub enum PaletteKey { Background, Border, Text, Muted, Accent, OnAccent, Ok, Warn, Danger }
+
+@budget(max_heap_allocs: 0)
+priv fn palette_slot(k: PaletteKey) -> u64 {
+    match k {
+        PaletteKey.Background => 0
+        PaletteKey.Border => 1
+        PaletteKey.Text => 2
+        PaletteKey.Muted => 3
+        PaletteKey.Accent => 4
+        PaletteKey.OnAccent => 5
+        PaletteKey.Ok => 6
+        PaletteKey.Warn => 7
+        PaletteKey.Danger => 8
+    }
+}
+
+/// Marks a slot of `PaletteColors` the file sets, above its 24 color bits.
+priv const PALETTE_SET: u32 = 0x0100_0000
+
+/// The colors the file sets: packed sRGB under `PALETTE_SET`, or 0 for a color it leaves out.
+@derive(Eq, Copy)
+pub struct PaletteColors {
+    pub slots: [u32; 9] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+}
+
+/// The packed sRGB the file sets for `k`.
+@budget(max_heap_allocs: 0)
+pub fn PaletteColors.get(c: PaletteColors, k: PaletteKey) -> Option<u32> {
+    let v = c.slots[palette_slot(k)]
+    if v == 0 { .None } else { .Some(v & 0xffffff) }
+}
+
+/// `c` with `k` set to packed sRGB `rgb`.
+@budget(max_heap_allocs: 0)
+pub fn PaletteColors.with(c: PaletteColors, k: PaletteKey, rgb: u32) -> PaletteColors {
+    let out = c
+    out.slots[palette_slot(k)] = PALETTE_SET | (rgb & 0xffffff)
+    out
+}
+
+/// Read `key<TAB>#RRGGBB` rows. Blank lines, `#` comments, unknown keys and bad colors are skipped.
+pub fn PaletteColors.decode_tsv(raw: str) -> PaletteColors {
+    let c = PaletteColors {}
+    for line in std.text.split(raw, "\n") {
+        let cols: Vec<str> = std.text.split(line, "\t")
+        if cols.len() < 2 || line.starts_with("#") { continue }
+        let hex = color_parse_hex(std.text.trim(cols[1])) ?? continue
+        let key = match std.text.trim(cols[0]) {
+            "background" => PaletteKey.Background
+            "border" => PaletteKey.Border
+            "text" => PaletteKey.Text
+            "muted" => PaletteKey.Muted
+            "accent" => PaletteKey.Accent
+            "on_accent" => PaletteKey.OnAccent
+            "ok" => PaletteKey.Ok
+            "warn" => PaletteKey.Warn
+            "danger" => PaletteKey.Danger
+            _ => continue
+        }
+        c = c.with(key, glass_pack_rgb(hex.r, hex.g, hex.b))
+    }
+    c
+}
+
+@budget(max_heap_allocs: 0)
+priv fn rgb_channels(rgb: u32) -> (u8, u8, u8) {
+    (((rgb >> 16) & 255).to_u8(), ((rgb >> 8) & 255).to_u8(), (rgb & 255).to_u8())
+}
+
+/// Linear Rec.709 luminance Y of packed sRGB `rgb`.
+@budget(max_heap_allocs: 0)
+priv fn rgb_luminance(rgb: u32) -> f32 {
+    let (r, g, b) = rgb_channels(rgb)
+    0.212639 * srgb_u8_to_linear(r) + 0.715169 * srgb_u8_to_linear(g) + 0.072192 * srgb_u8_to_linear(b)
+}
+
+/// One channel of `base` moved by the distance from `from` to `to`.
+@budget(max_heap_allocs: 0)
+priv fn rgb_shift_channel(base: u8, from: u8, to: u8) -> u8 {
+    std.num.clamp(base.to_i64() + to.to_i64() - from.to_i64(), 0, 255).to_u8()
+}
+
+/// `base` moved by the distance from `from` to `to`, channel by channel.
+@budget(max_heap_allocs: 0)
+priv fn rgb_shift(base: u32, from: u32, to: u32) -> u32 {
+    let (br, bg, bb) = rgb_channels(base)
+    let (fr, fg, fb) = rgb_channels(from)
+    let (tr, tg, tb) = rgb_channels(to)
+    glass_pack_rgb(rgb_shift_channel(br, fr, tr), rgb_shift_channel(bg, fg, tg), rgb_shift_channel(bb, fb, tb))
+}
+
+/// `row` in the color `rgb`, at the row's own opacity.
+@budget(max_heap_allocs: 0)
+pub fn ColorRow.recolor(row: ColorRow, rgb: u32) -> ColorRow {
+    let (r, g, b) = rgb_channels(rgb)
+    let c = color_from_srgb_u8(r, g, b, row.a)
+    ColorRow { p3_r: c.r, p3_g: c.g, p3_b: c.b, srgb: rgb, ..row }
+}
+
+@budget(max_heap_allocs: 0)
+pub fn ColorRow.recolor_opt(row: ColorRow, rgb: Option<u32>) -> ColorRow {
+    match rgb { .Some(c) => row.recolor(c), .None => row }
+}
+
+/// The theme these colors belong to: a light background takes the Light theme's depth steps and
+/// opacities, a dark one the Dark theme's. Without a background it is `appearance`.
+@budget(max_heap_allocs: 0)
+pub fn PaletteColors.theme(c: PaletteColors, appearance: Theme) -> Theme {
+    match c.get(PaletteKey.Background) {
+        .Some(bg) => if rgb_luminance(bg) > 0.5 { Theme.Light } else { Theme.Dark }
+        .None => appearance
+    }
+}
+
+/// The accent under `st`: a step lighter hovered, a step darker pressed.
+@budget(max_heap_allocs: 0)
+pub fn PaletteColors.accent_at(c: PaletteColors, st: State) -> Option<u32> {
+    let accent = c.get(PaletteKey.Accent) ?? return .None
+    .Some(match st {
+        State.Hover => rgb_shift(accent, 0, 0x0c0c0c)
+        State.Press => rgb_shift(accent, 0x121212, 0)
+        _ => accent
+    })
+}
+
+/// Text on the solid accent: the file's choice, else near-black or white, whichever reads better.
+@budget(max_heap_allocs: 0)
+pub fn PaletteColors.ink_on_accent(c: PaletteColors) -> Option<u32> {
+    if c.get(PaletteKey.OnAccent) is .Some(rgb) { return .Some(rgb) }
+    let accent = c.get(PaletteKey.Accent) ?? return .None
+    .Some(if rgb_luminance(accent) > 0.18 { 0x0b0b0b } else { 0xffffff })
+}
+
+@budget(max_heap_allocs: 0)
+pub fn PaletteColors.ink(c: PaletteColors, i: Ink) -> Option<u32> {
+    match i {
+        Ink.Title | Ink.Text => c.get(PaletteKey.Text)
+        Ink.Quiet | Ink.Faint => c.get(PaletteKey.Muted)
+        Ink.OnAccent => c.ink_on_accent()
+        Ink.Accent | Ink.AccentSoft | Ink.Link => c.get(PaletteKey.Accent)
+        Ink.Ok => c.get(PaletteKey.Ok)
+        Ink.Warn => c.get(PaletteKey.Warn)
+        Ink.Danger => c.get(PaletteKey.Danger)
+        Ink.Code { tok } => match tok {
+            Tok.Plain => c.get(PaletteKey.Text)
+            Tok.Keyword | Tok.Type => c.get(PaletteKey.Accent)
+            Tok.Literal => c.get(PaletteKey.Warn)
+            Tok.Str => c.get(PaletteKey.Ok)
+            Tok.Comment => c.get(PaletteKey.Muted)
+        }
+    }
+}
+
+@budget(max_heap_allocs: 0)
+pub fn PaletteColors.signal(c: PaletteColors, s: Signal) -> Option<u32> {
+    match s {
+        Signal.Ok | Signal.Live => c.get(PaletteKey.Ok)
+        Signal.Warn => c.get(PaletteKey.Warn)
+        Signal.Danger => c.get(PaletteKey.Danger)
+        Signal.Halo => c.get(PaletteKey.Accent)
+    }
+}
+
+/// `row`, a surface of `mode`: opaque ones keep their step above or below the base surface, now the
+/// file's background, and the faint selection wash takes the text's color.
+@budget(max_heap_allocs: 0)
+pub fn PaletteColors.surface(c: PaletteColors, mode: Theme, s: Surface, st: State, row: ColorRow) -> ColorRow {
+    match s {
+        Surface.AccentSolid => row.recolor_opt(c.accent_at(st))
+        Surface.Selected => row.recolor_opt(c.get(PaletteKey.Text))
+        _ => match c.get(PaletteKey.Background) {
+            .Some(bg) => row.recolor(rgb_shift(row.srgb, mode.surface_row(Surface.Base, State.Rest).srgb, bg))
+            .None => row
+        }
+    }
+}
+
+/// `g`, a built-in preset, over the file's background and with its border as the hairline. The
+/// preset still sets how much desktop shows through.
+pub fn PaletteColors.tint_glass(c: PaletteColors, g: GlassConfig) -> GlassConfig {
+    let out = g
+    if c.get(PaletteKey.Background) is .Some(bg) {
+        // The knobs read a zero color as "unset", so black is one step off it.
+        let (r, gr, b) = rgb_channels(std.num.max(bg, 1))
+        out.fill_r = r
+        out.fill_g = gr
+        out.fill_b = b
+    }
+    let border = c.get(PaletteKey.Border)
+    let rim = if border is .Some { border } else { c.get(PaletteKey.Text) }
+    if rim is .Some(rgb) {
+        let (r, gr, b) = rgb_channels(std.num.max(rgb, 1))
+        out.rim_r = r
+        out.rim_g = gr
+        out.rim_b = b
+    }
+    out
+}

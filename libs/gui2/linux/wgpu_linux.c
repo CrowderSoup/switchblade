@@ -232,9 +232,17 @@ Gui2LinuxGpu *gui2_linux_gpu_create(const Gui2LinuxSurfaceDesc *surf, uint32_t w
     g->headless = (!surf || surf->kind == GUI2_LINUX_SURFACE_HEADLESS);
     g->buffer_scale = (!g->headless && surf && surf->buffer_scale > 1u) ? surf->buffer_scale : 1u;
     g->light_bg = light_bg;
+    g->backing_rgb = light_bg ? 0xEAEAEAu : 0x0E0E0Eu;
     g->target_fmt = WGPUTextureFormat_BGRA8UnormSrgb;
 
+    // wgpu hides a Vulkan driver that reports no conformance version, as development Mesa builds do.
+    // Backends stay unset (all of them) so the OpenGL fallback below still finds its adapter.
+    WGPUInstanceExtras iext = {
+        .chain = { .sType = (WGPUSType)WGPUSType_InstanceExtras },
+        .flags = WGPUInstanceFlag_AllowUnderlyingNoncompliantAdapter,
+    };
     WGPUInstanceDescriptor idesc = WGPU_INSTANCE_DESCRIPTOR_INIT;
+    idesc.nextInChain = &iext.chain;
     g->instance = wgpuCreateInstance(&idesc);
     if (!g->instance) { free(g); return NULL; }
 
@@ -415,6 +423,12 @@ bool gui2_linux_gpu_rebind_surface(Gui2LinuxGpu *g, const Gui2LinuxSurfaceDesc *
     g->surface = create_surface(g->instance, sd);
     if (!g->surface) return false;
     return sb_wgpu_configure_targets(g);
+}
+
+void gui2_linux_gpu_set_backing(Gui2LinuxGpu *g, uint32_t rgb, bool light) {
+    if (!g) return;
+    g->backing_rgb = rgb;
+    g->light_bg = light;
 }
 
 void gui2_linux_gpu_evict_icon_path(Gui2LinuxGpu *g, const uint8_t *path, uint32_t len) {

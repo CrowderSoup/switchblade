@@ -129,6 +129,8 @@ pub struct GlassSlots {
     pub saved: Vec<bool>
     pub configs: Vec<GlassConfig>
     pub theme: Theme = Theme.Dark
+    /// The user's `palette.tsv`, which tints the built-in presets.
+    pub colors: PaletteColors = PaletteColors {}
 }
 
 pub fn GlassSlots.new() -> GlassSlots {
@@ -425,6 +427,17 @@ priv fn glass_refresh_builtin(g: GlassConfig, theme: Theme) -> GlassConfig {
     if glass_is_builtin(g.preset) { GlassConfig { backdrop: g.backdrop, ..GlassConfig.for_preset_in(g.preset, theme) } } else { g }
 }
 
+/// Built-in preset `preset` as this picker offers it: in its theme, tinted by the user's palette.
+pub fn GlassSlots.builtin(slots: GlassSlots, preset: GlassPreset) -> GlassConfig {
+    slots.colors.tint_glass(GlassConfig.for_preset_in(preset, slots.theme))
+}
+
+/// `glass_refresh_builtin` in this picker's theme and palette.
+pub fn GlassSlots.refresh(slots: GlassSlots, g: GlassConfig) -> GlassConfig {
+    let fresh = glass_refresh_builtin(g, slots.theme)
+    if glass_is_builtin(g.preset) { slots.colors.tint_glass(fresh) } else { fresh }
+}
+
 /// Six-bit occupancy mask for Custom 1..6 (bit 0 = Custom 1, ..., bit 5 = Custom 6).
 pub fn GlassSlots.saved_mask(slots: GlassSlots) -> u32 {
     let mask: u32 = 0
@@ -445,7 +458,7 @@ pub fn GlassSlots.select(slots: GlassSlots, id: u64) -> Option<GlassConfig> {
     if id > GLASS_PRESET_ID_MAX { return .None }
     let preset = glass_preset_from_id(id)
     if glass_is_builtin(preset) {
-        return .Some(GlassConfig.for_preset_in(preset, slots.theme))
+        return .Some(slots.builtin(preset))
     }
     let slot = glass_custom_slot_num(preset)
     if slot >= 1 && slots.saved[slot - 1] {
@@ -526,7 +539,7 @@ pub fn GlassSlots.step(slots: GlassSlots, cur: GlassConfig, forward: bool) -> Gl
         .None => 0,
         .Some(i) => if forward { (i + 1) % chips.len() } else { (i + chips.len() - 1) % chips.len() },
     }
-    GlassSlots.select(slots, chips[next_idx].id) ?? GlassConfig.for_preset_in(GlassPreset.Dusk, slots.theme)
+    GlassSlots.select(slots, chips[next_idx].id) ?? slots.builtin(GlassPreset.Dusk)
 }
 priv fn glass_footer_pill_text(g: GlassConfig) -> str {
     let name = glass_preset_name(g.preset)

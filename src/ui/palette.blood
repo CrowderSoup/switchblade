@@ -1,6 +1,7 @@
 /// The theme and accent preset every view reads its colors through. The accent-bearing roles (the
 /// solid accent surface, the accent inks, the focus border and every control) come from the accent's
-/// rows in `theme_tables.blood`; every other role reads the theme's own tables.
+/// rows in `theme_tables.blood`; every other role reads the theme's own tables. Colors from the user's
+/// `palette.tsv` replace either.
 namespace switchblade
 
 @derive(Copy)
@@ -8,11 +9,12 @@ pub struct Palette {
     pub mode: Theme
     pub accent: AccentPreset = AccentPreset.Sapphire
     pub graphite: bool = false
+    pub colors: PaletteColors = PaletteColors {}
 }
 
 @budget(max_heap_allocs: 0)
 pub fn Palette.surface_row(p: Palette, s: Surface, st: State) -> ColorRow {
-    p.mode.accent_surface_row(p.accent, s, st)
+    p.colors.surface(p.mode, s, st, p.mode.accent_surface_row(p.accent, s, st))
 }
 
 @budget(max_heap_allocs: 0)
@@ -22,7 +24,7 @@ pub fn Palette.surface(p: Palette, s: Surface, st: State) -> ui.Color {
 
 @budget(max_heap_allocs: 0)
 pub fn Palette.ink_row(p: Palette, i: Ink, st: State) -> ColorRow {
-    p.mode.accent_ink_row(p.accent, i, st)
+    p.mode.accent_ink_row(p.accent, i, st).recolor_opt(p.colors.ink(i))
 }
 
 @budget(max_heap_allocs: 0)
@@ -32,7 +34,7 @@ pub fn Palette.ink_color(p: Palette, i: Ink, st: State, alpha: f32) -> ui.Color 
 
 @budget(max_heap_allocs: 0)
 pub fn Palette.border_row(p: Palette, b: Border, st: State) -> ColorRow {
-    p.mode.accent_border_row(p.accent, b, st)
+    p.mode.accent_border_row(p.accent, b, st).recolor_opt(if b == Border.Focus { p.colors.get(PaletteKey.Accent) } else { p.colors.get(PaletteKey.Text) })
 }
 
 @budget(max_heap_allocs: 0)
@@ -41,13 +43,23 @@ pub fn Palette.border(p: Palette, b: Border, st: State) -> ui.Color {
 }
 
 @budget(max_heap_allocs: 0)
+pub fn Palette.control_row(p: Palette, c: Control, st: State) -> ColorRow {
+    p.mode.accent_control_row(p.accent, c, st).recolor_opt(p.colors.accent_at(st))
+}
+
+@budget(max_heap_allocs: 0)
 pub fn Palette.control(p: Palette, c: Control, st: State) -> ui.Color {
-    p.mode.accent_control_row(p.accent, c, st).to_ui()
+    p.control_row(c, st).to_ui()
+}
+
+@budget(max_heap_allocs: 0)
+pub fn Palette.signal_row(p: Palette, s: Signal, st: State) -> ColorRow {
+    p.mode.signal_row(s, st).recolor_opt(p.colors.signal(s))
 }
 
 @budget(max_heap_allocs: 0)
 pub fn Palette.signal(p: Palette, s: Signal, st: State) -> ui.Color {
-    p.mode.signal(s, st)
+    p.signal_row(s, st).to_ui()
 }
 
 /// The dark Actions list is neutral across accent presets. Keep the glass
@@ -61,16 +73,32 @@ priv fn graphite_gray(level: u8, alpha: f32) -> ui.Color {
     color_rgba(y, y, y, alpha)
 }
 
+/// A gray fill, or the same step above the background when `palette.tsv` sets one.
 @budget(max_heap_allocs: 0)
-priv fn graphite(tone: Graphite) -> ui.Color {
+pub fn Palette.graphite_fill(p: Palette, level: u8, alpha: f32) -> ui.Color {
+    let bg = p.colors.get(PaletteKey.Background) ?? return graphite_gray(level, alpha)
+    let (r, g, b) = rgb_channels(rgb_shift(glass_pack_rgb(level, level, level), 0x0e0e0e, bg))
+    color_from_srgb_u8(r, g, b, alpha)
+}
+
+/// A gray line, or the text's color when `palette.tsv` sets one.
+@budget(max_heap_allocs: 0)
+pub fn Palette.graphite_line(p: Palette, level: u8, alpha: f32) -> ui.Color {
+    let text = p.colors.get(PaletteKey.Text) ?? return graphite_gray(level, alpha)
+    let (r, g, b) = rgb_channels(text)
+    color_from_srgb_u8(r, g, b, alpha)
+}
+
+@budget(max_heap_allocs: 0)
+pub fn Palette.graphite_tone(p: Palette, tone: Graphite) -> ui.Color {
     match tone {
-        .Sheet => graphite_gray(44, 0.96)
-        .Rim => graphite_gray(255, 0.035)
-        .Selection => graphite_gray(73, 1.0)
-        .Key => graphite_gray(64, 1.0)
-        .SelectedKey => graphite_gray(92, 1.0)
-        .Rule => graphite_gray(66, 1.0)
-        .Caret => graphite_gray(224, 1.0)
+        .Sheet => p.graphite_fill(44, 0.96)
+        .Rim => p.graphite_line(255, 0.035)
+        .Selection => p.graphite_fill(73, 1.0)
+        .Key => p.graphite_fill(64, 1.0)
+        .SelectedKey => p.graphite_fill(92, 1.0)
+        .Rule => p.graphite_fill(66, 1.0)
+        .Caret => p.graphite_line(224, 1.0)
     }
 }
 
@@ -78,7 +106,7 @@ priv fn graphite(tone: Graphite) -> ui.Color {
 /// and the generated color tables intact.
 @budget(max_heap_allocs: 0)
 pub fn Palette.glyph_rgba(p: Palette, ink: Ink, st: State) -> (u8, u8, u8, u8) {
-    if p.graphite {
+    if p.graphite && p.colors.ink(ink) is .None {
         let level: u8 = match ink {
             .Title => 255
             .Text => 236

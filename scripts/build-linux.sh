@@ -36,6 +36,11 @@ fi
 BUNDLE_VER="${SWITCHBLADE_VERSION:-$DEFAULT_VER}"
 BUNDLE_CHANNEL="${SWITCHBLADE_BUILD_CHANNEL:-local}"
 
+# Which updates a release asks for. Local builds don't update, so they leave the committed default.
+if [ "$RELEASE_MODE" -eq 1 ] && [ "$(uname -m)" = "aarch64" ]; then
+  export SWITCHBLADE_LINUX_TARGET="linux-arm64"
+fi
+
 # Keep src/build_info.blood stamped from the same single source of truth as the macOS build.
 "$ROOT/scripts/write-build-info.sh" "$BUNDLE_VER" "$BUNDLE_CHANNEL"
 

@@ -93,11 +93,11 @@ uint64_t gui2_linux_gpu_render(
         bg.kind = 0u;
         bg.flags = 1u;
         bg.radii = (blood_f16x4){ (_Float16)24.0f, (_Float16)24.0f, (_Float16)24.0f, (_Float16)24.0f };
-        if (g->light_bg) {
-            bg.fill = (blood_f16x4){ (_Float16)0.84f, (_Float16)0.85f, (_Float16)0.87f, (_Float16)0.96f };
-        } else {
-            bg.fill = (blood_f16x4){ (_Float16)0.011f, (_Float16)0.012f, (_Float16)0.014f, (_Float16)0.95f };
-        }
+        const uint8_t rgba[4] = {
+            (uint8_t)(g->backing_rgb >> 16), (uint8_t)(g->backing_rgb >> 8), (uint8_t)g->backing_rgb,
+            g->light_bg ? 245u : 242u,
+        };
+        bg.fill = gui2_linux_rgba8_to_p3_premul(rgba);
         g->quad_scratch[qn++] = bg;
     }
     for (uint32_t i = 0; i < quad_count && qn < MAX_QUADS; i++) {

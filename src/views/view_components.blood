@@ -33,8 +33,8 @@ priv fn view_emit_selection_surface_on(mut vs: LauncherViewState, glass: GlassCo
     let wash_s: f32 = if rim_a > 0.0005 { 0.0025 } else { 0.0 }
     view_glass_quad(
         mut vs, rect, clip, 3, extra_flags, radius, RULE_W, 5.0, glow_s, 0.0,
-        view_faded(vs, view_glass_tint(gt, fill_a)),
-        view_faded(vs, view_glass_tint(gt, rim_a)),
+        view_faded(vs, view_glass_tint(vs.th, fill_a)),
+        view_faded(vs, view_glass_tint(vs.th, rim_a)),
         sheen: 0.80, corner: 0.25, gradient: wash_s,
     )
 }
@@ -498,9 +498,9 @@ priv fn view_emit_mini_keycaps(mut vs: LauncherViewState, right_x: f32, y: f32, 
         let lbl = view_key_label(vs.linux_keys, keys[i])
         let w = mini_keycap_w(lbl)
         let r = ui.Rect { x, y, w, h: 18.0 }
-        let fill = if vs.th.graphite { graphite(if selected { Graphite.SelectedKey } else { Graphite.Key }) }
+        let fill = if vs.th.graphite { vs.th.graphite_tone(if selected { Graphite.SelectedKey } else { Graphite.Key }) }
             else { view_glass_themed(vs.th, if selected { GlassTone.ChipActive } else { GlassTone.Control }) }
-        let rim = if vs.th.graphite { graphite(.Rim) } else { view_glass_themed(vs.th, GlassTone.ChipRim) }
+        let rim = if vs.th.graphite { vs.th.graphite_tone(.Rim) } else { view_glass_themed(vs.th, GlassTone.ChipRim) }
         view_layer_box(mut vs, r, clip, layer, RADIUS_ICON, 0.5, fill, rim)
         view_keycap_label(mut vs, r, clip, lbl, size: MINI_KEYCAP_PT, weight: 1, align: 1 | ov, ink: if selected { Ink.Text } else { Ink.Quiet }, state: if selected { State.Rest } else { State.Selected })
         x = r.right() + MINI_KEYCAP_GAP

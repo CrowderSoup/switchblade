@@ -129,6 +129,8 @@ uint32_t       gui2_linux_text_shape_runs(
     ClipRect *out_clips, uint32_t *io_clip_count, uint32_t clip_cap, uint32_t frame_clips,
     bool *out_atlas_dirty
 );
+// Straight sRGB bytes as premultiplied linear Display P3, the color space every instance uses.
+blood_f16x4 gui2_linux_rgba8_to_p3_premul(const uint8_t rgba[4]);
 const uint8_t *gui2_linux_text_atlas_pixels(const Gui2LinuxText *t);
 
 // Icons (Cairo 2x anti-aliased SF-style vector symbols + Noto Color Emoji + librsvg2/libpng desktop icons)
@@ -148,6 +150,8 @@ const uint8_t *gui2_linux_icon_atlas_pixels(const Gui2LinuxIcon *ic);
 
 // GPU (wgpu-native v29 Vulkan: 2-layer quads + icons + glyphs + 6-pass Gaussian QUAD_FROST blur!)
 Gui2LinuxGpu *gui2_linux_gpu_create(const Gui2LinuxSurfaceDesc *surf, uint32_t width_pt, uint32_t height_pt, float scale, bool light_bg);
+// The sRGB color of the glass under the panel, and whether it is a light one.
+void          gui2_linux_gpu_set_backing(Gui2LinuxGpu *g, uint32_t rgb, bool light);
 void          gui2_linux_gpu_resize(Gui2LinuxGpu *g, uint32_t width_pt, uint32_t height_pt, float scale);
 bool          gui2_linux_gpu_metrics(Gui2LinuxGpu *g, uint16_t size_milli, uint8_t face, float out[4]);
 uint64_t      gui2_linux_gpu_measure_milli(Gui2LinuxGpu *g, const uint8_t *utf8, uint32_t len, uint16_t size_milli, uint8_t weight);
@@ -185,6 +189,7 @@ static inline int64_t gui2_parse_i64(const char *s, const char **end_out) {
     int64_t v = (int64_t)gui2_parse_u64(s, end_out);
     return neg ? -v : v;
 }
+bool gui2_linux_rasterize_svg_rsvg(const char *path, uint32_t px_w, uint32_t px_h, uint8_t *out_rgba);
 bool gui2_linux_rasterize_svg_rgba(const char *path, uint32_t px_w, uint32_t px_h, uint8_t *out_rgba);
 void     gui2_linux_shell_post_menu(uint64_t host, int32_t a, int32_t b);
 bool     gui2_linux_shell_is_headless(uint64_t host);

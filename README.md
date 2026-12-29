@@ -15,7 +15,9 @@ A small, sharp launcher for macOS and Linux, written in [Blood](https://github.c
 
 The Mac app is signed and notarized, and updates itself.
 
-Linux needs glibc 2.38 or newer (`getconf GNU_LIBC_VERSION`). Make the AppImage or executable runnable with `chmod +x`, start `switchblade --background`, then bind a shortcut to `switchblade` in your compositor.
+Linux needs glibc 2.38 or newer (`getconf GNU_LIBC_VERSION`). Make the AppImage or executable runnable with `chmod +x`, start `switchblade --background`, then bind a shortcut to `switchblade` in your compositor. On compositors with `wlr-layer-shell` (Hyprland, Sway, KDE Plasma and others) it opens as an overlay, so tiling needs no window rules.
+
+To match the panel to your desktop theme, put colors in `~/.config/switchblade/palette.tsv` ([format](docs/SYNC.md#palettetsv-colors)).
 
 On Windows 11, [build from source](#build).
 
@@ -48,10 +50,10 @@ cd switchblade
 ./scripts/run.sh
 ```
 
-**Linux x64**, with Clang, [wgpu-native](https://github.com/gfx-rs/wgpu-native) and the packages listed in the [release workflow](.github/workflows/release.yml):
+**Linux** on x64 or ARM64, with Clang, [wgpu-native](https://github.com/gfx-rs/wgpu-native) and the packages listed in the [release workflow](.github/workflows/release.yml):
 
 ```sh
-./scripts/install-toolchain.sh linux-x86_64
+./scripts/install-toolchain.sh
 ./scripts/build-linux.sh   # builds .build/switchblade
 ```
 

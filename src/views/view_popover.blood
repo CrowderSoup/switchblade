@@ -217,7 +217,7 @@ priv fn view_emit_actions_popover(mut vs: LauncherViewState, actions: ActionsMen
     vs.th.graphite = base.mode == Theme.Dark && !actions.rec.active && !actions.alias_ed.active
     if vs.th.graphite {
         encode_frosted_quad(mut vs.buffers, pop_rect, full_clip, LAYER_OV, radius, RULE_W,
-            graphite(.Sheet), graphite(.Rim), 8.0 + 8.0 * p, 3.0 + 3.0 * p, 0.46 * p, shell_a)
+            vs.th.graphite_tone(.Sheet), vs.th.graphite_tone(.Rim), 8.0 + 8.0 * p, 3.0 + 3.0 * p, 0.46 * p, shell_a)
     } else {
         view_emit_glass_sheet(mut vs, pop_rect, full_clip, radius, glass_sheet(vs.th, true), 8.0 + 14.0 * p, 3.0 + 6.0 * p, p, shell_a)
     }
@@ -255,7 +255,7 @@ priv fn view_emit_actions_popover_content(mut vs: LauncherViewState, actions: Ac
             let is_sel = ai == actions.selected
             let is_danger = action_is_destructive(act.kind)
             if is_sel {
-                let fill = if vs.th.graphite { graphite(.Selection) } else { view_glass_themed(vs.th, GlassTone.ChipActive) }
+                let fill = if vs.th.graphite { vs.th.graphite_tone(.Selection) } else { view_glass_themed(vs.th, GlassTone.ChipActive) }
                 let rim = if vs.th.graphite { ui.Color.clear() } else { view_glass_themed(vs.th, GlassTone.ChipRim) }
                 view_layer_box(mut vs, lay.place(POP_PAD, ly, POP_W - POP_PAD * 2.0, POP_ROW_H), clip, LAYER_OV, RADIUS_CONTROL, if vs.th.graphite { 0.0 } else { 0.5 }, fill, rim)
             }
@@ -275,7 +275,7 @@ priv fn view_emit_actions_popover_content(mut vs: LauncherViewState, actions: Ac
     }
     let foot_y = POP_PAD * 2.0 + pop_visible_content_h(actions)
     if vs.th.graphite {
-        view_layer_box(mut vs, lay.place(POP_SPINE_X, foot_y, POP_W - POP_SPINE_X * 2.0, 1.0), clip, LAYER_OV, 0.5, 0.0, graphite(.Rule), ui.Color.clear())
+        view_layer_box(mut vs, lay.place(POP_SPINE_X, foot_y, POP_W - POP_SPINE_X * 2.0, 1.0), clip, LAYER_OV, 0.5, 0.0, vs.th.graphite_tone(.Rule), ui.Color.clear())
     } else {
         view_layer_box(mut vs, lay.place(RULE_W, foot_y - 0.25, POP_W - RULE_W * 2.0, 0.5), clip, LAYER_OV, 0.0, 0.0, view_glass_themed(vs.th, GlassTone.PopoverRule), ui.Color.clear())
     }
@@ -289,6 +289,6 @@ priv fn view_emit_actions_popover_content(mut vs: LauncherViewState, actions: Ac
     view_text(mut vs, lay.place(POP_SPINE_X, foot_y + 7.5, max_qw, 20.0), clip, q_txt, align: RUN_OV, ink: if has_q { Ink.Title } else { Ink.Faint }, state: if has_q { State.Selected } else { State.Rest })
     if !actions.query_sel_all {
         let cx = if has_q { POP_SPINE_X + qw + 1.5 } else { POP_SPINE_X - 2.0 }
-        view_layer_box(mut vs, lay.place(cx, foot_y + 10.5, 1.5, 14.0), clip, LAYER_OV, 0.75, 0.0, if vs.th.graphite { graphite(.Caret) } else { view_glass_themed(vs.th, GlassTone.Caret) }, ui.Color.clear())
+        view_layer_box(mut vs, lay.place(cx, foot_y + 10.5, 1.5, 14.0), clip, LAYER_OV, 0.75, 0.0, if vs.th.graphite { vs.th.graphite_tone(.Caret) } else { view_glass_themed(vs.th, GlassTone.Caret) }, ui.Color.clear())
     }
 }

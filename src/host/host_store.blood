@@ -218,16 +218,25 @@ priv fn save_glass_slot(home: str, slot_1_to_6: u64, g: GlassConfig) needs { Sto
 /// retuned preset or a changed appearance reaches a config saved earlier.
 priv fn load_glass_config(home: str, cli_preset: u64, slots: GlassSlots, headless: bool) -> GlassConfig needs { std.sys.Fs } {
     if cli_preset >= 1 && cli_preset <= GLASS_PRESET_ID_MAX {
-        GlassSlots.select(slots, cli_preset) ?? GlassConfig.for_preset_in(GlassPreset.Dusk, slots.theme)
+        GlassSlots.select(slots, cli_preset) ?? slots.builtin(GlassPreset.Dusk)
     } else if headless {
         GlassConfig.for_preset_in(GlassPreset.Dusk, slots.theme)
     } else {
-        glass_refresh_builtin(GlassConfig.decode_tsv(host_read_config_text(home, "glass.tsv")), slots.theme)
+        slots.refresh(GlassConfig.decode_tsv(host_read_config_text(home, "glass.tsv")))
     }
 }
 
 priv fn save_glass_config(home: str, g: GlassConfig) needs { Store } {
     let _ = host_write_config_text(home, "glass.tsv", GlassConfig.encode_tsv(g))
+}
+
+/// The colors in `palette.tsv`, none when it is missing, or None when it is there but can't be read.
+priv fn load_palette_colors(home: str) -> Option<PaletteColors> needs { std.sys.Fs } {
+    match host_read_config(home, "palette.tsv") {
+        ConfigRead.Text { text } => .Some(PaletteColors.decode_tsv(text))
+        ConfigRead.Missing => .Some(PaletteColors {})
+        ConfigRead.Failed => .None
+    }
 }
 
 priv fn load_quicklinks_tsv_raw(home: str) -> str needs { std.sys.Fs } {

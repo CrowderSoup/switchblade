@@ -123,7 +123,8 @@ pub fn app_boot(host: HostHandle, args: Vec<str>, options: CliOptions, reuse_hos
     }
     let glass_slots = load_glass_slots(home, offscreen)
     let system_dark = offscreen || platform.is_linux() || host_system_is_dark()
-    glass_slots.theme = overrides.appearance.theme(system_dark)
+    if !offscreen { glass_slots.colors = load_palette_colors(home) ?? PaletteColors {} }
+    glass_slots.theme = glass_slots.colors.theme(overrides.appearance.theme(system_dark))
     let glass = load_glass_config(home, options.glass_preset, glass_slots, offscreen)
     if !offscreen && glass.preset is GlassPreset.Custom && !GlassSlots.has_slot(glass_slots, 1) {
         glass = GlassSlots.put_slot(mut glass_slots, 1, glass)

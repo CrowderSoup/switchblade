@@ -574,6 +574,7 @@ priv fn app_pump_frame(host: HostHandle, mut st: LauncherState, mut vs: Launcher
     app_dev_session_tick(mut st, vs, host, latest_t)
     // Let AppKit commit the first frame before running live refreshes.
     let showing = st.panel.pending_show
+    if showing && st.is_live() { app_reload_palette(mut st, host) }
     if !st.should_quit && st.visible && (st.dirty || showing) {
         app_present(host, mut st, mut vs, latest_t)
         if showing && st.panel.pending_summon_refresh && st.is_live() {
