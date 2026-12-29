@@ -96,6 +96,7 @@ static const struct sb_zwlr_layer_surface_v1_listener sb_sh_wl_backdrop_l = {
 // Creates a transparent fullscreen click-catcher on LAYER_TOP (strictly beneath the panel on
 // LAYER_OVERLAY so ordering is guaranteed by the protocol) using a 1x1 wl_shm buffer stretched
 // with wp_viewport. Returns true when active.
+// It shares the panel's OVERLAY layer because fullscreen windows cover TOP; created first, it stacks below.
 static bool sb_sh_wl_backdrop_create(LinuxShell *s) {
     if (!s->wl_comp || !s->wl_layer_shell || !s->wl_shm || !s->wl_viewporter) return false;
     s->wl_backdrop_buf = sb_sh_wl_make_transparent_1x1(s->wl_shm);
@@ -105,7 +106,7 @@ static bool sb_sh_wl_backdrop_create(LinuxShell *s) {
     s->wl_backdrop_viewport = sb_wp_viewporter_get_viewport(s->wl_viewporter, s->wl_backdrop_surf);
     if (!s->wl_backdrop_viewport) { sb_sh_wl_backdrop_destroy(s); return false; }
     s->wl_backdrop_layer = sb_zwlr_layer_shell_v1_get_layer_surface(
-        s->wl_layer_shell, s->wl_backdrop_surf, NULL, SB_WLR_LAYER_TOP, "switchblade-backdrop");
+        s->wl_layer_shell, s->wl_backdrop_surf, NULL, SB_WLR_LAYER_OVERLAY, "switchblade-backdrop");
     if (!s->wl_backdrop_layer) { sb_sh_wl_backdrop_destroy(s); return false; }
     sb_zwlr_layer_surface_v1_add_listener(s->wl_backdrop_layer, &sb_sh_wl_backdrop_l, s);
     sb_zwlr_layer_surface_v1_set_anchor(
